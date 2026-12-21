@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Restaurant Ordering App</string>
+    <string name="title_menu">Thực đơn</string>
+    <string name="title_order">Chọn món</string>
+    <string name="title_invoice">Hóa đơn</string>
+    <string name="btn_add_to_order">Thêm vào đơn</string>
+    <string name="btn_checkout">Thanh toán</string>
+    <string name="btn_confirm">Xác nhận</string>
+    <string name="btn_cancel">Hủy</string>
+    <string name="btn_clear">Làm mới</string>
+    <string name="label_total">Tổng tiền:</string>
+    <string name="label_service_fee">Phí phục vụ:</string>
+    <string name="label_discount">Giảm giá:</string>
+    <string name="dialog_checkout_title">Xác nhận thanh toán</string>
+    <string name="dialog_checkout_message">Bạn có chắc chắn muốn thanh toán đơn hàng này?</string>
+</resources>
