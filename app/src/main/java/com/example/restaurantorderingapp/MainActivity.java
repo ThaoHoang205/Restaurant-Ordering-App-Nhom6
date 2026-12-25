@@ -2,9 +2,12 @@ package com.example.restaurantorderingapp;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,10 +28,15 @@ public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_ORDER = "extra_order";
 
+    // Biến static giữ giỏ hàng dùng chung cho toàn app (không bị mất khi Back)
+    public static Order sharedOrder = null;
+
     private DatabaseHelper dbHelper;
     private Order currentOrder;
     private LinearLayout containerMenu;
     private Button btnViewOrder;
+    private TextView tvMenuTitle;
+    private String selectedCategory = "Tất cả";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,10 +44,30 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         dbHelper = new DatabaseHelper(this);
-        currentOrder = OrderStateHelper.restoreOrder(savedInstanceState, dbHelper);
+
+        // Nếu chưa có giỏ hàng dùng chung thì mới khôi phục từ SQLite/Bundle, có rồi thì giữ nguyên
+        if (sharedOrder == null) {
+            Order saved = OrderStateHelper.restoreOrder(savedInstanceState, dbHelper);
+            if (saved != null) {
+                sharedOrder = saved;
+            } else {
+                sharedOrder = new Order("ORD-" + System.currentTimeMillis(), null, false);
+            }
+        }
+        currentOrder = sharedOrder;
 
         containerMenu = findViewById(R.id.containerMenu);
         btnViewOrder = findViewById(R.id.btnViewOrder);
+        tvMenuTitle = findViewById(R.id.tvMenuTitle);
+
+        // Nhận danh mục được truyền từ HomeActivity
+        String catFromIntent = getIntent().getStringExtra(HomeActivity.EXTRA_CATEGORY);
+        if (catFromIntent != null && !catFromIntent.isEmpty()) {
+            selectedCategory = catFromIntent;
+        }
+        if (tvMenuTitle != null) {
+            tvMenuTitle.setText(selectedCategory.equals("Tất cả") ? "TẤT CẢ MÓN ĂN" : selectedCategory.toUpperCase());
+        }
 
         loadMenuItems();
         updateOrderButtonText();
@@ -53,17 +81,17 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra(EXTRA_ORDER, currentOrder);
             startActivity(intent);
         });
+
+        Button btnBackHome = findViewById(R.id.btnBackHome);
+        btnBackHome.setOnClickListener(v -> finish());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // Đồng bộ lại đơn hàng chưa hoàn tất từ SQLite khi quay về màn hình thực đơn
-        Order latest = dbHelper.getUnfinishedOrder();
-        if (latest != null) {
-            currentOrder = latest;
-        } else {
-            currentOrder = new Order("ORD-" + System.currentTimeMillis(), null, false);
+        // Luôn đồng bộ từ sharedOrder, KHÔNG tạo Order rỗng đè lên nữa
+        if (sharedOrder != null) {
+            currentOrder = sharedOrder;
         }
         updateOrderButtonText();
     }
@@ -76,52 +104,100 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadMenuItems() {
         containerMenu.removeAllViews();
-        ArrayList<Food> foods = dbHelper.getAllFoods();
+        ArrayList<Food> foods = getMenuFoodsByCategory(selectedCategory);
+        LayoutInflater inflater = LayoutInflater.from(this);
 
         for (Food food : foods) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(20, 20, 20, 20);
-            row.setBackgroundColor(getResources().getColor(R.color.white));
+            View itemView = inflater.inflate(R.layout.item_food, containerMenu, false);
 
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            rowParams.setMargins(0, 0, 0, 12);
-            row.setLayoutParams(rowParams);
+            ImageView imgFood = itemView.findViewById(R.id.imgFood);
+            TextView tvFoodName = itemView.findViewById(R.id.tvFoodName);
+            TextView tvFoodPrice = itemView.findViewById(R.id.tvFoodPrice);
+            Button btnAddFood = itemView.findViewById(R.id.btnAddFood);
 
-            LinearLayout info = new LinearLayout(this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            imgFood.setImageResource(getImageResByName(food.getName()));
+            tvFoodName.setText(food.getName());
+            tvFoodPrice.setText(OrderManager.formatCurrency(food.getPrice()));
 
-            TextView tvName = new TextView(this);
-            tvName.setText(food.getName());
-            tvName.setTextSize(17);
-            tvName.setTextColor(getResources().getColor(R.color.black));
-
-            TextView tvPrice = new TextView(this);
-            tvPrice.setText(OrderManager.formatCurrency(food.getPrice()));
-            tvPrice.setTextColor(getResources().getColor(R.color.text_secondary));
-
-            info.addView(tvName);
-            info.addView(tvPrice);
-
-            Button btnAdd = new Button(this);
-            btnAdd.setText(R.string.btn_add_to_order);
-            btnAdd.setBackgroundTintList(getResources().getColorStateList(R.color.accent_green));
-            btnAdd.setTextColor(getResources().getColor(R.color.white));
-            btnAdd.setOnClickListener(v -> {
+            btnAddFood.setOnClickListener(v -> {
                 OrderManager.addFoodToOrder(currentOrder, food);
+                sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
                 updateOrderButtonText();
                 Toast.makeText(this, "Đã thêm " + food.getName(), Toast.LENGTH_SHORT).show();
             });
 
-            row.addView(info);
-            row.addView(btnAdd);
-            containerMenu.addView(row);
+            containerMenu.addView(itemView);
         }
+    }
+
+    // Danh sách 15 món chuẩn khớp 100% với ảnh trong res/drawable
+    private ArrayList<Food> getMenuFoodsByCategory(String category) {
+        ArrayList<Food> list = new ArrayList<>();
+
+        boolean showAll = category == null || category.equals("Tất cả");
+
+        // 1. Khai vị & Dimsum
+        if (showAll || category.equals("Khai vị & Dimsum")) {
+            list.add(new Food("F1", "Há cảo tôm tươi", 55000));
+            list.add(new Food("F2", "Há cảo chay", 45000));
+            list.add(new Food("F3", "Há cảo cá hồi", 70000));
+            list.add(new Food("F4", "Há cảo trứng cá", 75000));
+        }
+
+        // 2. Món chính
+        if (showAll || category.equals("Món chính")) {
+            list.add(new Food("F5", "Heo quay", 180000));
+            list.add(new Food("F6", "Vịt quay", 220000));
+            list.add(new Food("F7", "Vịt om", 210000));
+            list.add(new Food("F8", "Cải xào", 45000));
+            list.add(new Food("F9", "Trứng cuộn", 40000));
+        }
+
+        // 3. Cơm – Mì – Cháo
+        if (showAll || category.equals("Cơm – Mì – Cháo")) {
+            list.add(new Food("F10", "Cơm trắng", 20000));
+            list.add(new Food("F11", "Mì xào thập cẩm", 65000));
+            list.add(new Food("F12", "Cháo", 45000));
+        }
+
+        // 4. Lẩu – Canh (tạm hiển thị món Vịt om)
+        if (category.equals("Lẩu – Canh")) {
+            list.add(new Food("F7", "Vịt om", 210000));
+        }
+
+        // 5. Đồ uống
+        if (showAll || category.equals("Đồ uống")) {
+            list.add(new Food("F13", "Nước cam", 35000));
+            list.add(new Food("F14", "Nước chanh leo", 30000));
+            list.add(new Food("F15", "Nước táo", 35000));
+        }
+
+        return list;
+    }
+
+    // Tự động gán đúng ảnh theo tên món
+    private int getImageResByName(String foodName) {
+        if (foodName == null) return R.drawable.ha_cao_tom_tuoi;
+        String name = foodName.toLowerCase();
+
+        if (name.contains("tôm tươi")) return R.drawable.ha_cao_tom_tuoi;
+        if (name.contains("chay")) return R.drawable.ha_cao_chay;
+        if (name.contains("cá hồi")) return R.drawable.ha_cao_ca_hoi;
+        if (name.contains("trứng cá")) return R.drawable.ha_cao_trung_ca;
+        if (name.contains("heo quay")) return R.drawable.heo_quay;
+        if (name.contains("vịt quay")) return R.drawable.vit_quay;
+        if (name.contains("vịt om")) return R.drawable.vit_om;
+        if (name.contains("cải xào")) return R.drawable.cai_xao;
+        if (name.contains("trứng cuộn")) return R.drawable.trung_cuon;
+        if (name.contains("cơm")) return R.drawable.com_trang;
+        if (name.contains("mì xào")) return R.drawable.mi_xao_thap_cam;
+        if (name.contains("cháo")) return R.drawable.chao;
+        if (name.contains("nước cam")) return R.drawable.nuoc_cam;
+        if (name.contains("chanh leo")) return R.drawable.nuoc_chanh_leo;
+        if (name.contains("nước táo")) return R.drawable.nuoc_tao;
+
+        return R.drawable.ha_cao_tom_tuoi;
     }
 
     private void updateOrderButtonText() {
@@ -142,6 +218,7 @@ public class MainActivity extends AppCompatActivity {
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == R.id.menu_clear_order) {
             currentOrder.getItems().clear();
+            sharedOrder = currentOrder;
             dbHelper.saveOrUpdateOrder(currentOrder);
             updateOrderButtonText();
             Toast.makeText(this, "Đã làm mới đơn hàng", Toast.LENGTH_SHORT).show();

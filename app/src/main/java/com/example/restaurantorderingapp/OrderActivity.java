@@ -31,13 +31,18 @@ public class OrderActivity extends AppCompatActivity {
 
         dbHelper = new DatabaseHelper(this);
 
-        if (savedInstanceState != null) {
+        // Ưu tiên lấy giỏ hàng dùng chung MainActivity.sharedOrder để không bao giờ bị mất món
+        if (MainActivity.sharedOrder != null) {
+            currentOrder = MainActivity.sharedOrder;
+        } else if (savedInstanceState != null) {
             currentOrder = OrderStateHelper.restoreOrder(savedInstanceState, dbHelper);
+            MainActivity.sharedOrder = currentOrder;
         } else {
             currentOrder = (Order) getIntent().getSerializableExtra(MainActivity.EXTRA_ORDER);
             if (currentOrder == null) {
                 currentOrder = OrderStateHelper.restoreOrder(null, dbHelper);
             }
+            MainActivity.sharedOrder = currentOrder;
         }
 
         containerOrderItems = findViewById(R.id.containerOrderItems);
@@ -60,13 +65,32 @@ public class OrderActivity extends AppCompatActivity {
                     .setPositiveButton(R.string.btn_confirm, (dialog, which) -> {
                         currentOrder.setCompleted(true);
                         dbHelper.saveOrUpdateOrder(currentOrder);
+
                         Intent intent = new Intent(OrderActivity.this, InvoiceActivity.class);
                         intent.putExtra(MainActivity.EXTRA_ORDER, currentOrder);
+
+                        // Chỉ xóa giỏ hàng khi người dùng xác nhận Thanh toán
+                        MainActivity.sharedOrder = new Order("ORD-" + System.currentTimeMillis(), null, false);
+
                         startActivity(intent);
                         finish();
                     })
                     .setNegativeButton(R.string.btn_cancel, null)
                     .show();
+        });
+
+        Button btnBackToMenu = findViewById(R.id.btnBackToMenu);
+        Button btnBackToHome = findViewById(R.id.btnBackToHomeFromOrder);
+
+        // 1. Quay lại màn Thực đơn (MainActivity) - giữ nguyên món
+        btnBackToMenu.setOnClickListener(v -> finish());
+
+        // 2. Quay thẳng về màn Trang chủ (HomeActivity) - giữ nguyên món
+        btnBackToHome.setOnClickListener(v -> {
+            Intent intent = new Intent(OrderActivity.this, HomeActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+            finish();
         });
     }
 
@@ -109,6 +133,7 @@ public class OrderActivity extends AppCompatActivity {
             btnMinus.setText("-");
             btnMinus.setOnClickListener(v -> {
                 OrderManager.decreaseQuantity(currentOrder, item);
+                MainActivity.sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
                 renderOrderItems();
             });
@@ -121,6 +146,7 @@ public class OrderActivity extends AppCompatActivity {
             btnPlus.setText("+");
             btnPlus.setOnClickListener(v -> {
                 OrderManager.increaseQuantity(item);
+                MainActivity.sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
                 renderOrderItems();
             });
@@ -130,6 +156,7 @@ public class OrderActivity extends AppCompatActivity {
             btnDel.setTextColor(getResources().getColor(R.color.danger_red));
             btnDel.setOnClickListener(v -> {
                 OrderManager.removeItem(currentOrder, item);
+                MainActivity.sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
                 renderOrderItems();
             });
