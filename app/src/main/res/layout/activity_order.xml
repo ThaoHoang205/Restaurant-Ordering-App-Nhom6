@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg_gray">
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@color/bg_gray"
     android:padding="16dp">
@@ -46,17 +50,25 @@
         android:textColor="@color/primary_orange"
         android:layout_marginBottom="12dp" />
 
-    <ScrollView
+    <Spinner
+        android:id="@+id/spTable"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="48dp" />
+
+    <EditText
+        android:id="@+id/edtNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Ghi chú (ít cay, không hành...)"
+        android:inputType="textCapSentences"
+        android:maxLength="100" />
+
 
         <LinearLayout
             android:id="@+id/containerOrderItems"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
-    </ScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -104,3 +116,4 @@
         android:text="@string/btn_checkout"
         android:textColor="@color/white" />
 </LinearLayout>
+</ScrollView>

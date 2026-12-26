@@ -52,6 +52,30 @@ public class OrderActivity extends AppCompatActivity {
         tvFinalTotal = findViewById(R.id.tvFinalTotal);
         Button btnCheckout = findViewById(R.id.btnCheckout);
 
+        String[] tables = new String[21];
+        tables[0] = "— Chọn số bàn —";
+        for (int i = 1; i < tables.length; i++) tables[i] = "Bàn " + i;
+        android.widget.Spinner spTable = findViewById(R.id.spTable);
+        spTable.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, tables));
+        spTable.setSelection(currentOrder.getTableNumber());
+        spTable.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p, android.view.View v, int position, long id) {
+                currentOrder.setTableNumber(position);
+                dbHelper.saveOrUpdateOrder(currentOrder);
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        android.widget.EditText edtNote = findViewById(R.id.edtNote);
+        edtNote.setText(currentOrder.getNote());
+        edtNote.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                currentOrder.setNote(s.toString().trim());
+                dbHelper.saveOrUpdateOrder(currentOrder);
+            }
+        });
+
         renderOrderItems();
 
         btnCheckout.setOnClickListener(v -> {
@@ -59,24 +83,12 @@ public class OrderActivity extends AppCompatActivity {
                 Toast.makeText(this, "Đơn hàng đang trống!", Toast.LENGTH_SHORT).show();
                 return;
             }
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.dialog_checkout_title)
-                    .setMessage(R.string.dialog_checkout_message)
-                    .setPositiveButton(R.string.btn_confirm, (dialog, which) -> {
-                        currentOrder.setCompleted(true);
-                        dbHelper.saveOrUpdateOrder(currentOrder);
-
-                        Intent intent = new Intent(OrderActivity.this, InvoiceActivity.class);
-                        intent.putExtra(MainActivity.EXTRA_ORDER, currentOrder);
-
-                        // Chỉ xóa giỏ hàng khi người dùng xác nhận Thanh toán
-                        MainActivity.sharedOrder = new Order("ORD-" + System.currentTimeMillis(), null, false);
-
-                        startActivity(intent);
-                        finish();
-                    })
-                    .setNegativeButton(R.string.btn_cancel, null)
-                    .show();
+            if (currentOrder.getTableNumber() == 0) {
+                Toast.makeText(this, "Vui lòng chọn số bàn!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startActivity(new Intent(this, PaymentActivity.class));
+            finish();
         });
 
         Button btnBackToMenu = findViewById(R.id.btnBackToMenu);
@@ -98,6 +110,18 @@ public class OrderActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         OrderStateHelper.saveOrderToBundle(outState, currentOrder);
+    }
+
+    private void confirmRemove(OrderItem item) {
+        new AlertDialog.Builder(this)
+                .setMessage("Xóa " + item.getFood().getName() + " khỏi đơn?")
+                .setPositiveButton("Xóa", (dialog, which) -> {
+                    OrderManager.removeItem(currentOrder, item);
+                    dbHelper.saveOrUpdateOrder(currentOrder);
+                    renderOrderItems();
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
     }
 
     private void renderOrderItems() {
@@ -132,6 +156,10 @@ public class OrderActivity extends AppCompatActivity {
             Button btnMinus = new Button(this);
             btnMinus.setText("-");
             btnMinus.setOnClickListener(v -> {
+                if (item.getQuantity() <= 1) {
+                    confirmRemove(item);
+                    return;
+                }
                 OrderManager.decreaseQuantity(currentOrder, item);
                 MainActivity.sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
@@ -154,12 +182,7 @@ public class OrderActivity extends AppCompatActivity {
             Button btnDel = new Button(this);
             btnDel.setText("X");
             btnDel.setTextColor(getResources().getColor(R.color.danger_red));
-            btnDel.setOnClickListener(v -> {
-                OrderManager.removeItem(currentOrder, item);
-                MainActivity.sharedOrder = currentOrder;
-                dbHelper.saveOrUpdateOrder(currentOrder);
-                renderOrderItems();
-            });
+            btnDel.setOnClickListener(v -> confirmRemove(item));
 
             row.addView(info);
             row.addView(btnMinus);
@@ -172,6 +195,10 @@ public class OrderActivity extends AppCompatActivity {
         tvSubTotal.setText("Tạm tính: " + OrderManager.formatCurrency(OrderManager.calculateSubTotal(currentOrder)));
         tvServiceFee.setText("Phí phục vụ (5%): " + OrderManager.formatCurrency(OrderManager.calculateServiceFee(currentOrder)));
         tvDiscount.setText("Giảm giá (10% đơn từ 200k): -" + OrderManager.formatCurrency(OrderManager.calculateDiscount(currentOrder)));
+        double missing = OrderManager.DISCOUNT_THRESHOLD - OrderManager.calculateSubTotal(currentOrder);
+        if (missing > 0 && !currentOrder.getItems().isEmpty()) {
+            tvDiscount.append("\nMua thêm " + OrderManager.formatCurrency(missing) + " để được giảm 10%");
+        }
         tvFinalTotal.setText("Tổng cộng: " + OrderManager.formatCurrency(OrderManager.calculateFinalTotal(currentOrder)));
     }
 }

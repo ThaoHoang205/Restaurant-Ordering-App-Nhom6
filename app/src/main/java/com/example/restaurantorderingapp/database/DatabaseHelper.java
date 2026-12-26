@@ -15,7 +15,7 @@ import java.util.ArrayList;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "RestaurantOrdering.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 3;
 
     // Bảng thực đơn
     private static final String TABLE_FOODS = "foods";
@@ -51,7 +51,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         // 2. Tạo bảng orders
         String createOrdersTable = "CREATE TABLE " + TABLE_ORDERS + " (" +
                 COL_ORDER_ID + " TEXT PRIMARY KEY, " +
-                COL_IS_COMPLETED + " INTEGER NOT NULL DEFAULT 0)";
+                COL_IS_COMPLETED + " INTEGER NOT NULL DEFAULT 0, " +
+                "table_number INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')";
         db.execSQL(createOrdersTable);
 
         // 3. Tạo bảng order_items
@@ -70,19 +71,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_ORDER_ITEMS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_ORDERS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_FOODS);
-        onCreate(db);
+        // Nâng cấp mà không xóa lịch sử đơn
+        if (oldVersion < 2) insertSampleFoods(db);
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE " + TABLE_ORDERS + " ADD COLUMN table_number INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE " + TABLE_ORDERS + " ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+        }
     }
 
     private void insertSampleFoods(SQLiteDatabase db) {
-        addFoodInternal(db, new Food("F01", "Phở bò tái", 45000));
-        addFoodInternal(db, new Food("F02", "Bún chả Hà Nội", 40000));
-        addFoodInternal(db, new Food("F03", "Cơm rang dưa bò", 50000));
-        addFoodInternal(db, new Food("F04", "Nem rán (Đĩa)", 35000));
-        addFoodInternal(db, new Food("F05", "Trà đá", 5000));
-        addFoodInternal(db, new Food("F06", "Nước cam ép", 25000));
+        addFoodInternal(db, new Food("F1", "Há cảo tôm tươi", 55000));
+        addFoodInternal(db, new Food("F2", "Há cảo chay", 45000));
+        addFoodInternal(db, new Food("F3", "Há cảo cá hồi", 70000));
+        addFoodInternal(db, new Food("F4", "Há cảo trứng cá", 75000));
+        addFoodInternal(db, new Food("F5", "Heo quay", 180000));
+        addFoodInternal(db, new Food("F6", "Vịt quay", 220000));
+        addFoodInternal(db, new Food("F7", "Vịt om", 210000));
+        addFoodInternal(db, new Food("F8", "Cải xào", 45000));
+        addFoodInternal(db, new Food("F9", "Trứng cuộn", 40000));
+        addFoodInternal(db, new Food("F10", "Cơm trắng", 20000));
+        addFoodInternal(db, new Food("F11", "Mì xào thập cẩm", 65000));
+        addFoodInternal(db, new Food("F12", "Cháo", 45000));
+        addFoodInternal(db, new Food("F13", "Nước cam", 35000));
+        addFoodInternal(db, new Food("F14", "Nước chanh leo", 30000));
+        addFoodInternal(db, new Food("F15", "Nước táo", 35000));
     }
 
     private void addFoodInternal(SQLiteDatabase db, Food food) {
@@ -119,6 +131,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             ContentValues orderValues = new ContentValues();
             orderValues.put(COL_ORDER_ID, order.getOrderId());
             orderValues.put(COL_IS_COMPLETED, order.isCompleted() ? 1 : 0);
+            orderValues.put("table_number", order.getTableNumber());
+            orderValues.put("note", order.getNote());
             db.insertWithOnConflict(TABLE_ORDERS, null, orderValues, SQLiteDatabase.CONFLICT_REPLACE);
 
             // Xóa chi tiết món cũ của đơn này rồi lưu lại danh sách mới
@@ -155,7 +169,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 new String[]{"0"},
                 null,
                 null,
-                null,
+                "rowid DESC",
                 "1"
         );
 
@@ -164,9 +178,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             String orderId = orderCursor.getString(orderCursor.getColumnIndexOrThrow(COL_ORDER_ID));
             ArrayList<OrderItem> items = getOrderItemsByOrderId(orderId);
             order = new Order(orderId, items, false);
+            readDetails(orderCursor, order);
         }
         orderCursor.close();
         return order;
+    }
+
+    // Lịch sử: 20 đơn đã thanh toán gần nhất
+    public ArrayList<Order> getCompletedOrders() {
+        ArrayList<Order> list = new ArrayList<>();
+        Cursor c = getReadableDatabase().rawQuery("SELECT * FROM " + TABLE_ORDERS +
+                " WHERE " + COL_IS_COMPLETED + " = 1 ORDER BY rowid DESC LIMIT 20", null);
+        while (c.moveToNext()) {
+            String id = c.getString(c.getColumnIndexOrThrow(COL_ORDER_ID));
+            Order order = new Order(id, getOrderItemsByOrderId(id), true);
+            readDetails(c, order);
+            list.add(order);
+        }
+        c.close();
+        return list;
+    }
+
+    private void readDetails(Cursor c, Order order) {
+        order.setTableNumber(c.getInt(c.getColumnIndexOrThrow("table_number")));
+        order.setNote(c.getString(c.getColumnIndexOrThrow("note")));
     }
 
     // Lấy danh sách món của một đơn hàng

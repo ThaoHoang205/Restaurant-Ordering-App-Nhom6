@@ -3,6 +3,7 @@ package com.example.restaurantorderingapp;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.LinearLayout;
 import androidx.appcompat.app.AppCompatActivity;
 
 public class HomeActivity extends AppCompatActivity {
@@ -12,7 +13,13 @@ public class HomeActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_home);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true);
+        root.addView(getLayoutInflater().inflate(R.layout.activity_home, root, false),
+                new LinearLayout.LayoutParams(-1, 0, 1));
+        Ui.button(root, "Lịch sử đặt món", () -> startActivity(new Intent(this, HistoryActivity.class)));
+        setContentView(root);
 
         // Các danh mục có ảnh cuộn ngang
         View btnCatDimsum = findViewById(R.id.btnCatDimsum);

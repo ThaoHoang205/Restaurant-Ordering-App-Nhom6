@@ -9,4 +9,8 @@
         android:id="@+id/menu_go_order"
         android:title="Xem đơn đang chọn"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/menu_history"
+        android:title="Lịch sử đơn hàng"
+        app:showAsAction="never" />
 </menu>

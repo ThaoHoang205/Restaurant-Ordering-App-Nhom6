@@ -41,6 +41,9 @@
             android:name=".InvoiceActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".HistoryActivity" android:label="Lịch sử đặt món" android:exported="false" />
+        <activity android:name=".FoodDetailActivity" android:label="Chi tiết món" android:exported="false" />
+        <activity android:name=".PaymentActivity" android:label="Thanh toán" android:exported="false" />
     </application>
 
 </manifest>

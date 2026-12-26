@@ -69,6 +69,14 @@ public class MainActivity extends AppCompatActivity {
             tvMenuTitle.setText(selectedCategory.equals("Tất cả") ? "TẤT CẢ MÓN ĂN" : selectedCategory.toUpperCase());
         }
 
+        ((android.widget.EditText) findViewById(R.id.edtSearch)).addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                query = s.toString().trim();
+                loadMenuItems();
+            }
+        });
         loadMenuItems();
         updateOrderButtonText();
 
@@ -93,6 +101,7 @@ public class MainActivity extends AppCompatActivity {
         if (sharedOrder != null) {
             currentOrder = sharedOrder;
         }
+        loadMenuItems();
         updateOrderButtonText();
     }
 
@@ -102,12 +111,21 @@ public class MainActivity extends AppCompatActivity {
         OrderStateHelper.saveOrderToBundle(outState, currentOrder);
     }
 
+    private String query = "";
+
+    // Bỏ dấu để gõ "ha cao" vẫn tìm được "Há cảo"
+    private static String plain(String s) {
+        return java.text.Normalizer.normalize(s.toLowerCase(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replace('đ', 'd');
+    }
+
     private void loadMenuItems() {
         containerMenu.removeAllViews();
         ArrayList<Food> foods = getMenuFoodsByCategory(selectedCategory);
         LayoutInflater inflater = LayoutInflater.from(this);
 
         for (Food food : foods) {
+            if (!plain(food.getName()).contains(plain(query))) continue;
             View itemView = inflater.inflate(R.layout.item_food, containerMenu, false);
 
             ImageView imgFood = itemView.findViewById(R.id.imgFood);
@@ -118,15 +136,24 @@ public class MainActivity extends AppCompatActivity {
             imgFood.setImageResource(getImageResByName(food.getName()));
             tvFoodName.setText(food.getName());
             tvFoodPrice.setText(OrderManager.formatCurrency(food.getPrice()));
+            for (OrderItem i : currentOrder.getItems()) {
+                if (i.getFood().getId().equals(food.getId())) tvFoodPrice.append("  •  Đã chọn: " + i.getQuantity());
+            }
 
             btnAddFood.setOnClickListener(v -> {
-                OrderManager.addFoodToOrder(currentOrder, food);
+                if (!OrderManager.addFoodToOrder(currentOrder, food)) {
+                    Toast.makeText(this, "Tối đa 99 phần mỗi món", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 sharedOrder = currentOrder;
                 dbHelper.saveOrUpdateOrder(currentOrder);
                 updateOrderButtonText();
+                loadMenuItems();
                 Toast.makeText(this, "Đã thêm " + food.getName(), Toast.LENGTH_SHORT).show();
             });
 
+            itemView.setOnClickListener(v -> startActivity(new Intent(this, FoodDetailActivity.class)
+                    .putExtra("food", food).putExtra("image", getImageResByName(food.getName()))));
             containerMenu.addView(itemView);
         }
     }
@@ -218,6 +245,9 @@ public class MainActivity extends AppCompatActivity {
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == R.id.menu_clear_order) {
             currentOrder.getItems().clear();
+            currentOrder.setTableNumber(0);
+            currentOrder.setNote("");
+            loadMenuItems();
             sharedOrder = currentOrder;
             dbHelper.saveOrUpdateOrder(currentOrder);
             updateOrderButtonText();
@@ -225,6 +255,10 @@ public class MainActivity extends AppCompatActivity {
             return true;
         } else if (item.getItemId() == R.id.menu_go_order) {
             btnViewOrder.performClick();
+            return true;
+        }
+        if (item.getItemId() == R.id.menu_history) {
+            startActivity(new Intent(this, HistoryActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);

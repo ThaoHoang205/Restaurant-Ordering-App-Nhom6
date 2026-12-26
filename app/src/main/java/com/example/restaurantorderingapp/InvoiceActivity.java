@@ -27,7 +27,7 @@ public class InvoiceActivity extends AppCompatActivity {
         Button btnBackHome = findViewById(R.id.btnBackHome);
 
         if (order != null) {
-            tvOrderId.setText("Mã đơn: " + order.getOrderId());
+            tvOrderId.setText("Mã đơn: " + order.getOrderId() + "\n" + order.info());
             for (OrderItem item : order.getItems()) {
                 TableRow row = new TableRow(this);
                 row.setPadding(8, 12, 8, 12);

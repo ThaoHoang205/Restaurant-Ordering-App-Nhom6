@@ -41,4 +41,17 @@ public class Order implements Serializable {
     public void setCompleted(boolean completed) {
         isCompleted = completed;
     }
+
+    private int tableNumber; // 0 = chưa chọn
+    private String note = "";
+
+    public int getTableNumber() { return tableNumber; }
+    public void setTableNumber(int tableNumber) { this.tableNumber = tableNumber; }
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note == null ? "" : note; }
+
+    public String info() {
+        String table = tableNumber > 0 ? "Bàn " + tableNumber : "Chưa chọn bàn";
+        return note.isEmpty() ? table : table + "\nGhi chú: " + note;
+    }
 }

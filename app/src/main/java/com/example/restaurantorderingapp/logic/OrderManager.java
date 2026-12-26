@@ -13,22 +13,26 @@ public class OrderManager {
     public static final double DISCOUNT_THRESHOLD = 200000; // Giảm giá cho đơn >= 200k
     public static final double DISCOUNT_RATE = 0.10; // Giảm 10%
 
+    public static final int MAX_QUANTITY = 99;
+
     // Thêm món vào đơn: nếu trùng mã món thì cộng dồn số lượng
-    public static void addFoodToOrder(Order order, Food food) {
-        if (order == null || food == null) return;
+    public static boolean addFoodToOrder(Order order, Food food) {
+        if (order == null || food == null) return false;
         ArrayList<OrderItem> items = order.getItems();
         for (OrderItem item : items) {
             if (item.getFood().getId().equals(food.getId())) {
+                if (item.getQuantity() >= MAX_QUANTITY) return false;
                 item.setQuantity(item.getQuantity() + 1);
-                return;
+                return true;
             }
         }
         items.add(new OrderItem(food, 1));
+        return true;
     }
 
     // Tăng số lượng
     public static void increaseQuantity(OrderItem item) {
-        if (item != null) {
+        if (item != null && item.getQuantity() < MAX_QUANTITY) {
             item.setQuantity(item.getQuantity() + 1);
         }
     }
